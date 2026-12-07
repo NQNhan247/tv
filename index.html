@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SMTV Live Stream</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body, html { width: 100%; height: 100%; background: #000; overflow: hidden; }
+        .player-container { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+        video { width: 100%; height: 100%; object-fit: contain; }
+        video::-webkit-media-controls-timeline,
+        video::-webkit-media-controls-current-time-display,
+        video::-webkit-media-controls-time-remaining-display { display: none !important; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.4.0/dist/hls.min.js"></script>
+</head>
+<body>
+    <div class="player-container">
+        <video id="video" autoplay playsinline controls muted></video>
+    </div>
+    <script>
+        const GITHUB_REPO = 'NQNhan247/tv'; // <-- SỬA CHỖ NÀY
+        const video = document.getElementById('video');
+        let hlsInstance = null;
+        let streamUrl = '';
+
+        async function getStreamUrl() {
+            const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/stream.txt`, { cache: 'no-store' });
+            const data = await res.json();
+            const baseUrl = atob(data.content.replace(/\n/g, '')).trim();
+            return baseUrl + '/hls/live.m3u8';
+        }
+
+        async function startPlayer() {
+            try {
+                streamUrl = await getStreamUrl();
+            } catch (e) {
+                setTimeout(startPlayer, 3000);
+                return;
+            }
+            if (hlsInstance) hlsInstance.destroy();
+
+            if (Hls.isSupported()) {
+                hlsInstance = new Hls({
+                    manifestLoadingMaxRetry: Infinity,
+                    manifestLoadingRetryDelay: 1000,
+                    enableWorker: true,
+                    liveSyncDurationCount: 6,
+                    maxBufferLength: 10,
+                    liveBackBufferLength: 0
+                });
+                hlsInstance.loadSource(streamUrl);
+                hlsInstance.attachMedia(video);
+                hlsInstance.on(Hls.Events.ERROR, function (event, data) {
+                    if (data.fatal) {
+                        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) startPlayer();
+                        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hlsInstance.recoverMediaError();
+                        else startPlayer();
+                    }
+                });
+            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                video.src = streamUrl;
+            }
+        }
+
+        let lastTime = 0, stuckCount = 0;
+        setInterval(function() {
+            if (!video.paused) {
+                if (video.currentTime === lastTime && video.readyState > 2) {
+                    if (++stuckCount >= 2) { stuckCount = 0; startPlayer(); video.play().catch(()=>{}); }
+                } else { stuckCount = 0; lastTime = video.currentTime; }
+            }
+        }, 3000);
+
+        startPlayer();
+    </script>
+</body>
+</html>
