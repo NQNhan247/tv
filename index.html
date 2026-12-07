@@ -35,10 +35,9 @@
 
         async function getStreamUrl(forceRefresh = false) {
             if (!currentBaseUrl || forceRefresh) {
-                const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/stream.txt?ref=data`, { cache: 'no-store' });
-                if (!res.ok) throw new Error('GitHub API: ' + res.status);
-                const data = await res.json();
-                currentBaseUrl = atob(data.content.replace(/\n/g, '')).trim();
+                const res = await fetch(`https://raw.githubusercontent.com/${GITHUB_REPO}/data/stream.txt?t=${Date.now()}`, { cache: 'no-store' });
+                if (!res.ok) throw new Error('HTTP: ' + res.status);
+                currentBaseUrl = (await res.text()).trim();
             }
             return currentBaseUrl + '/hls/live.m3u8';
         }
@@ -79,7 +78,6 @@
                         statusEl.style.display = 'block';
                         statusEl.textContent = 'Đang chờ luồng phát từ máy chủ...';
                         retryCount++;
-                        // Chỉ gọi lại GitHub API sau mỗi 3 lần lỗi để không bị khóa API
                         const needRefresh = (retryCount % 3 === 0);
                         setTimeout(() => startPlayer(needRefresh), 4000);
                     }
