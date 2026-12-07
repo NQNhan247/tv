@@ -35,7 +35,7 @@
 
         async function getStreamUrl(forceRefresh = false) {
             if (!currentBaseUrl || forceRefresh) {
-                const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/stream.txt`, { cache: 'no-store' });
+                const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/stream.txt?ref=data`, { cache: 'no-store' });
                 if (!res.ok) throw new Error('GitHub API: ' + res.status);
                 const data = await res.json();
                 currentBaseUrl = atob(data.content.replace(/\n/g, '')).trim();
