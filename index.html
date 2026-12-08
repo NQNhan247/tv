@@ -46,7 +46,7 @@
             let streamUrl = '';
             try {
                 streamUrl = await getStreamUrl(forceRefresh);
-                statusEl.textContent = 'Đang kết nối video...';
+                statusEl.textContent = 'Đang kết nối...⏳';
             } catch (e) {
                 statusEl.textContent = 'Lỗi đọc link (' + e.message + '). Đang thử lại...⏳';
                 setTimeout(() => startPlayer(true), 2000);
