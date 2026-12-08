@@ -31,13 +31,21 @@
         const statusEl = document.getElementById('status');
         let hlsInstance = null;
         let currentBaseUrl = '';
-        let retryCount = 0;
 
         async function getStreamUrl(forceRefresh = false) {
             if (!currentBaseUrl || forceRefresh) {
-                const res = await fetch(`https://raw.githubusercontent.com/${GITHUB_REPO}/data/stream.txt?t=${Date.now()}`, { cache: 'no-store' });
-                if (!res.ok) throw new Error('HTTP: ' + res.status);
-                currentBaseUrl = (await res.text()).trim();
+                try {
+                    const apiRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/stream.txt?ref=data&t=${Date.now()}`, { cache: 'no-store' });
+                    if (apiRes.ok) {
+                        const data = await apiRes.json();
+                        currentBaseUrl = atob(data.content.replace(/\n/g, '')).trim();
+                        return currentBaseUrl + '/hls/live.m3u8';
+                    }
+                } catch (e) {}
+
+                const rawRes = await fetch(`https://raw.githubusercontent.com/${GITHUB_REPO}/data/stream.txt?t=${Date.now()}`, { cache: 'no-store' });
+                if (!rawRes.ok) throw new Error('HTTP: ' + rawRes.status);
+                currentBaseUrl = (await rawRes.text()).trim();
             }
             return currentBaseUrl + '/hls/live.m3u8';
         }
@@ -49,7 +57,7 @@
                 statusEl.textContent = 'Đang kết nối...⏳';
             } catch (e) {
                 statusEl.textContent = 'Lỗi đọc link (' + e.message + '). Đang thử lại...⏳';
-                setTimeout(() => startPlayer(true), 2000);
+                setTimeout(() => startPlayer(true), 5000);
                 return;
             }
 
@@ -57,8 +65,8 @@
 
             if (Hls.isSupported()) {
                 hlsInstance = new Hls({
-                    manifestLoadingMaxRetry: 5,
-                    manifestLoadingRetryDelay: 2000,
+                    manifestLoadingMaxRetry: 1,
+                    manifestLoadingRetryDelay: 1500,
                     enableWorker: true,
                     liveSyncDurationCount: 6,
                     maxBufferLength: 10,
@@ -69,17 +77,14 @@
 
                 hlsInstance.on(Hls.Events.MANIFEST_PARSED, function () {
                     statusEl.style.display = 'none';
-                    retryCount = 0;
                     video.play().catch(() => {});
                 });
 
                 hlsInstance.on(Hls.Events.ERROR, function (event, data) {
                     if (data.fatal) {
                         statusEl.style.display = 'block';
-                        statusEl.textContent = 'Đang Kết Nối...⏳';
-                        retryCount++;
-                        const needRefresh = (retryCount % 3 === 0);
-                        setTimeout(() => startPlayer(needRefresh), 4000);
+                        statusEl.textContent = 'Đang kết nối lại...⏳';
+                        setTimeout(() => startPlayer(true), 3000);
                     }
                 });
             } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
@@ -92,7 +97,7 @@
         setInterval(function() {
             if (!video.paused) {
                 if (video.currentTime === lastTime && video.readyState > 2) {
-                    if (++stuckCount >= 3) { stuckCount = 0; startPlayer(false); }
+                    if (++stuckCount >= 3) { stuckCount = 0; startPlayer(true); }
                 } else { stuckCount = 0; lastTime = video.currentTime; }
             }
         }, 3000);
